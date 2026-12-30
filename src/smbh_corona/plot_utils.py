@@ -1,3 +1,5 @@
+import shutil
+
 import matplotlib
 import matplotlib.pyplot as plt
 from matplotlib.patches import Rectangle
@@ -6,8 +8,8 @@ import numpy as np
 
 # My plot config
 nice_fonts = {
-    # Use LaTeX to write all text
-    "text.usetex": True,
+    # Fall back to Matplotlib mathtext when external LaTeX is unavailable.
+    "text.usetex": shutil.which("latex") is not None,
     "font.family": "serif",
     "axes.labelsize": 18,
     "font.size": 20,

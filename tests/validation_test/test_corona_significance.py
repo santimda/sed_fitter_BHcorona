@@ -12,14 +12,12 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 import corona_significance as significance
 from galaxy_sed import _make_galaxy, fit_sed
-from smbh_corona.plot_utils import nice_fonts
 
 
 @pytest.mark.parametrize("inject_corona", [True, False], ids=["strong_corona", "no_corona"])
 def test_corona_comparison(tmp_path, monkeypatch, capsys, inject_corona):
     source = "test_galaxy"
     monkeypatch.setattr(galaxy_module, "FLUX_PATH", tmp_path)
-    monkeypatch.setitem(nice_fonts, "text.usetex", False)
     config_path = ROOT / "data/configs/default_config.json"
     config = json.loads(config_path.read_text())
     config["data"].update(min_ang_scale_arcsec=0.01, max_ang_scale_arcsec=1.1)

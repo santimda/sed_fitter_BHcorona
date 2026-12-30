@@ -30,8 +30,8 @@ To regenerate the SED plot from an existing fit without fitting again:
 python scripts/galaxy_sed.py NGC985 --fit=False
 ```
 
-SED plotting uses LaTeX. Install a LaTeX distribution if plot generation fails
-because `latex` is unavailable.
+SED plotting uses LaTeX when `latex` is on `PATH` and Matplotlib's built-in
+mathtext otherwise.
 
 ## Run a fit for your source
 
