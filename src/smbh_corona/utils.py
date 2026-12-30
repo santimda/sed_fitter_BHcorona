@@ -77,7 +77,7 @@ def get_f_sys(nu, theta1, theta2):
     Returns:
     - float: The systematic error in fluxes (f_sys).
     """
-    if theta1 < 0.5 * arcsec or theta2 < 0.5 * arcsec:
+    if theta1 < 0.55 * arcsec or theta2 < 0.55 * arcsec:
         if 212 <= nu <= 500:
             f_sys = 0.1
         elif 600 <= nu <= 900:
