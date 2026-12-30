@@ -34,6 +34,8 @@ def _luminosity_distance_mpc(redshift):
 
 
 class Galaxy:
+    CORONA_ONLY_PARAMETERS = frozenset({"log_M", "r_c", "tau_T", "log_delta", "kT", "log_eps_B", "p"})
+
     def __init__(self, 
         galaxy_name,
         use_kT_par=True, 
@@ -42,9 +44,12 @@ class Galaxy:
         xi_ep=10.0, 
         min_ang_scale=1e-3, 
         max_ang_scale=1.0,
+        *,
+        include_corona=True,
     ):
 
         self.name = galaxy_name
+        self.include_corona = include_corona
         self.use_kT_par = use_kT_par # Use Tc(tau) parametrization
         self.use_E_cond = use_E_cond # Use log_eps_B(log_delta) according to an energy condition
         self.eta_mag = eta_mag       # Value of U_mag/U_NT in the energy condition
@@ -291,16 +296,17 @@ class Galaxy:
         magnification = magnification if magnification is not None else self.magnification
 
         # Set dynamic defaults
-        log_M = log_M if log_M is not None else self.log_M
-        r_c   = r_c   if r_c   is not None else self.r_c
-        tau_T = tau_T if tau_T is not None else self.tau_T
-        log_delta = log_delta if log_delta is not None else self.log_delta
-        kT    = kT    if kT    is not None else (self.kT_par(
-                    tau_T=tau_T) if self.use_kT_par else self.kT)
-        T = (kT / k_B) * keV  # Convert the temperature from kT[keV] to K
-        log_eps_B = log_eps_B if log_eps_B is not None else (self.E_cond(
-                        log_delta=log_delta, eta_mag=self.eta_mag, xi_ep=self.xi_ep) if self.use_E_cond else self.log_eps_B)
-        p = p if p is not None else self.p
+        if self.include_corona:
+            log_M = log_M if log_M is not None else self.log_M
+            r_c = r_c if r_c is not None else self.r_c
+            tau_T = tau_T if tau_T is not None else self.tau_T
+            log_delta = log_delta if log_delta is not None else self.log_delta
+            kT = kT if kT is not None else (self.kT_par(
+                tau_T=tau_T) if self.use_kT_par else self.kT)
+            T = (kT / k_B) * keV  # Convert the temperature from kT[keV] to K
+            log_eps_B = log_eps_B if log_eps_B is not None else (self.E_cond(
+                log_delta=log_delta, eta_mag=self.eta_mag, xi_ep=self.xi_ep) if self.use_E_cond else self.log_eps_B)
+            p = p if p is not None else self.p
         alpha_sy   = alpha_sy   if alpha_sy   is not None else self.alpha_sy
         sy_scale   = sy_scale   if sy_scale   is not None else self.sy_scale
         ff_scale   = ff_scale   if ff_scale   is not None else self.ff_scale
@@ -315,8 +321,11 @@ class Galaxy:
         nu_tau1_diff = nu_tau1_diff if nu_tau1_diff is not None else self.nu_tau1_diff
 
         # Calculate each SED component and then the total SED as the sum
-        self.S_cor = np.array(smbh_corona.corona_sed.S_nu(nu, z=z, r_c=r_c, tau_T=tau_T, M_BH=(
-            10**log_M), delta=(10**log_delta), T=T, eps_B=(10**log_eps_B), p=p, D_L=D_L)) * magnification
+        if self.include_corona:
+            self.S_cor = np.array(smbh_corona.corona_sed.S_nu(nu, z=z, r_c=r_c, tau_T=tau_T, M_BH=(
+                10**log_M), delta=(10**log_delta), T=T, eps_B=(10**log_eps_B), p=p, D_L=D_L)) * magnification
+        else:
+            self.S_cor = np.zeros_like(np.atleast_1d(nu), dtype=float)
         self.S_dust = RJ_dust(nu, lg_scaling_rj=RJ_scale, nu_tau1_rest=tau1_freq,
                               beta=beta_RJ, T_d=T_d, z=z) * magnification
         self.S_ff = pl_emission_abs(nu, lg_scaling=ff_scale, alpha=-0.1, z=z,
@@ -370,7 +379,8 @@ class Galaxy:
         plot_components(ax, nu,
                         [self.S_tot, self.S_cor, self.S_dust,
                             self.S_ff, self.S_sync],
-                        show_legend=True, label_prefix='', alpha=1)
+                        show_legend=True, label_prefix='', alpha=1,
+                        include_corona=self.include_corona)
 
         ax.legend(loc="best", ncol=2, columnspacing=0.8)
         plt.xlabel(r"$\nu_{\rm obs}$ [GHz]")

@@ -34,12 +34,14 @@ nice_fonts = {
 matplotlib.rcParams.update(nice_fonts)
 
 
-def plot_components(ax, nu, components, label_prefix, show_legend=True, alpha=0.5):
+def plot_components(ax, nu, components, label_prefix, show_legend=True, alpha=0.5, *, include_corona=True):
     component_names = ["total", "corona", "dust", "f-f", "sync"]
     component_colors = ["b", "#5ebaf2", "violet", "orange", "grey"]
     component_lines = ["solid", "dashed", "dotted", "dotted", "dotted"]
 
     for i, component in enumerate(components):
+        if i == 1 and not include_corona:
+            continue
         if show_legend:
             ax.plot(
                 nu / 1e9,
@@ -59,7 +61,7 @@ def plot_components(ax, nu, components, label_prefix, show_legend=True, alpha=0.
             )
 
 
-def plot_components_confidence_intervals(ax, nu, components_samples, sigmas=1):
+def plot_components_confidence_intervals(ax, nu, components_samples, sigmas=1, *, include_corona=True):
     component_colors = [
         "b",
         "#5ebaf2",
@@ -69,6 +71,8 @@ def plot_components_confidence_intervals(ax, nu, components_samples, sigmas=1):
     ]  # Match with plot_components
 
     for i, component_samples in enumerate(components_samples):
+        if i == 1 and not include_corona:
+            continue
         # Calculate the confidence intervals of 1, 2 and/or 3 sigmas
         percentiles = [16, 84, 2.5, 97.5, 0.15, 99.85]
         lower_bounds = np.percentile(component_samples, percentiles[::2], axis=0)

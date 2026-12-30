@@ -1,17 +1,20 @@
 from pathlib import Path
 from types import SimpleNamespace
 
-from fit_mock_galaxy import fit_mock_galaxy
+import fit_mock_galaxy as mock_fit
+import smbh_corona.galaxy as galaxy_module
 
 
-def test_mock_fit_recovers_truth_quickly(tmp_path):
+def test_mock_fit_recovers_truth_quickly(tmp_path, monkeypatch):
+    monkeypatch.setattr(mock_fit, "FLUX_PATH", tmp_path)
+    monkeypatch.setattr(galaxy_module, "FLUX_PATH", tmp_path)
     args = SimpleNamespace(
         nsteps=100,
         nwalkers=32,
         seed=12345,
         output_dir=tmp_path,
     )
-    summary = fit_mock_galaxy(args)
+    summary = mock_fit.fit_mock_galaxy(args)
 
     assert summary["all_within_one_sigma"]
     assert Path(summary["mock_data"]).is_file()

@@ -140,6 +140,7 @@ def _make_galaxy(galaxy_name, config):
         xi_ep=model_config["xi_ep"],
         min_ang_scale=data_config["min_ang_scale_arcsec"],
         max_ang_scale=data_config["max_ang_scale_arcsec"],
+        include_corona=model_config.get("include_corona", True),
     )
     galaxy.filter_data_by_beam()
     return galaxy
@@ -149,8 +150,8 @@ def _output_dir(galaxy_name, config):
     return Path(config["output"]["root"]) / galaxy_name
 
 
-def _prepare_output(galaxy_name, config):
-    output_dir = _output_dir(galaxy_name, config)
+def _prepare_output(galaxy_name, config, *, output_dir=None):
+    output_dir = _output_dir(galaxy_name, config) if output_dir is None else Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     shutil.rmtree(output_dir / "emcee_fit", ignore_errors=True)
     for filename in (
@@ -200,6 +201,17 @@ def _limit_kwargs(galaxy):
             sigma_ll=galaxy.data_fluxes_LL_error,
         )
     return kwargs
+
+
+def _make_likelihood(galaxy, config):
+    return GaussianLikelihood_withUL_andLL(
+        x=galaxy.data_frequencies * 1e9,
+        y=galaxy.data_fluxes,
+        func=galaxy.calculate_model,
+        sigma=galaxy.data_fluxes_error,
+        w=config["fit"]["w"],
+        **_limit_kwargs(galaxy),
+    )
 
 
 def _round_for_json(value, decimals=3):
@@ -277,19 +289,22 @@ def _save_run_metadata(galaxy, fit_parameters, config, config_path, output_dir):
     )
 
 
-def fit_sed(galaxy_name, config, config_path):
+def fit_sed(galaxy_name, config, config_path, *, output_dir=None, priors=None):
     """Fit a galaxy SED and save the result, summary, chain, and metadata."""
     _configure_quiet_output()
     fit_config = config["fit"]
     np.random.seed(fit_config["seed"])
     random.seed(fit_config["seed"])
-    output_dir = _prepare_output(galaxy_name, config)
     galaxy = _make_galaxy(galaxy_name, config)
     model_parameters = infer_parameters_from_function(galaxy.calculate_model)
     fit_parameters = galaxy.get_fit_parameters(fit_config["parameters"])
-    priors, prior_bounds = _make_priors(
-        galaxy, model_parameters, fit_parameters, config
-    )
+    if not galaxy.include_corona:
+        fit_parameters = [p for p in fit_parameters if p not in Galaxy.CORONA_ONLY_PARAMETERS]
+    if priors is None:
+        priors, prior_bounds = _make_priors(galaxy, model_parameters, fit_parameters, config)
+    else:
+        prior_bounds = {p: (priors[p].minimum, priors[p].maximum) for p in fit_parameters}
+    output_dir = _prepare_output(galaxy_name, config, output_dir=output_dir)
     initial_positions = generate_initial_positions(
         prior=priors,
         fit_parameters=fit_parameters,
@@ -299,14 +314,7 @@ def fit_sed(galaxy_name, config, config_path):
         use_broad_sampling=False,
         perturb_fraction=fit_config["perturb_fraction"],
     )
-    likelihood = GaussianLikelihood_withUL_andLL(
-        x=galaxy.data_frequencies * 1e9,
-        y=galaxy.data_fluxes,
-        func=galaxy.calculate_model,
-        sigma=galaxy.data_fluxes_error,
-        w=fit_config["w"],
-        **_limit_kwargs(galaxy),
-    )
+    likelihood = _make_likelihood(galaxy, config)
     results = run_sampler(
         likelihood=likelihood,
         priors=priors,
@@ -453,6 +461,7 @@ def _save_sed_plot(galaxy, results, model_parameters, config, output_path):
         frequencies,
         component_samples,
         sigmas=plot_config["confidence_sigmas"],
+        include_corona=galaxy.include_corona,
     )
     plot_components(
         axis,
@@ -461,6 +470,7 @@ def _save_sed_plot(galaxy, results, model_parameters, config, output_path):
         label_prefix="",
         show_legend=True,
         alpha=1,
+        include_corona=galaxy.include_corona,
     )
     axis.annotate(
         galaxy.name,
@@ -559,6 +569,9 @@ def _save_derived_summary(galaxy_name, galaxy, results, model_parameters, config
     rng = np.random.default_rng(config["fit"]["seed"])
     indices = rng.choice(len(posterior), size=sample_count, replace=False)
     derived = {"total": [], "corona_only": []}
+    emission_components = [("total", "S_tot")]
+    if galaxy.include_corona:
+        emission_components.append(("corona_only", "S_cor"))
     corona = {
         name: []
         for name in (
@@ -584,7 +597,7 @@ def _save_derived_summary(galaxy_name, galaxy, results, model_parameters, config
         galaxy.update_parameters(parameters)
         observed_frequency_ghz = 100.0 / (1.0 + z)
         galaxy.calculate_model(observed_frequency_ghz * 1e9, **parameters)
-        for component, attribute in (("total", "S_tot"), ("corona_only", "S_cor")):
+        for component, attribute in emission_components:
             l100 = float(
                 flux_to_nu_luminosity(
                     getattr(galaxy, attribute)[0],
@@ -607,6 +620,8 @@ def _save_derived_summary(galaxy_name, galaxy, results, model_parameters, config
                 }
             )
 
+        if not galaxy.include_corona:
+            continue
         galaxy.calculate_model(peak_frequencies, **parameters)
         peak_index = int(np.argmax(galaxy.S_cor))
         radius_cm = galaxy.R_c_cm()
@@ -637,13 +652,13 @@ def _save_derived_summary(galaxy_name, galaxy, results, model_parameters, config
         },
         "posterior_samples": sample_count,
         "emission": {
-            component: {
+            component: None if not samples else {
                 quantity: _derived_quantity_summary(samples, quantity)
                 for quantity in ("L100", "L2_10", "Lbol", "eddington_ratio")
             }
             for component, samples in derived.items()
         },
-        "corona": {
+        "corona": None if not galaxy.include_corona else {
             name: (
                 _format_luminosity_summary(
                     {

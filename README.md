@@ -85,6 +85,27 @@ observed model flux including magnification; peak frequencies are given in
 observed and rest frames. R23, K22, and V26a correlation functions warn when
 their input luminosities are outside the quoted calibration range.
 
+## Compare fits with and without a corona
+
+```bash
+python scripts/corona_significance.py ESO495
+# If the existing fit is under scripts/outdir instead:
+python scripts/corona_significance.py ESO495 --output-root scripts/outdir
+```
+
+The command reuses `fit_result.json` for the full model when available and fits
+the full model first otherwise. It fits a zero-corona model with the same shared
+parameters, bounds, data selection, and treatment of limits. It uses saved
+posterior draws to initialize bounded likelihood optimization for both models
+and records discrepancies if saved likelihood scores differ from current ones.
+
+`outdir/<source>/corona_significance/comparison.json` contains both scores,
+their differences, optimizer details, and a conclusion for each criterion. The
+null fit and its SED plot are saved in the `no_corona/` subdirectory. Positive
+deltas favor the full model. Absolute deltas below 2 are inconclusive; preference
+is weak up to 4 (AIC) or 6 (BIC), moderate below 10, and strong at 10 or above.
+These are model-selection conventions, not Bayes factors or detection p-values.
+
 ## Tests and validation
 
 Run the test suite with:

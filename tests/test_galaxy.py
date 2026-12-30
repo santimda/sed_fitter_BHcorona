@@ -23,6 +23,7 @@ class DummyGalaxy(Galaxy):
         # Just set seed_parameters and update attributes
         self.use_kT_par = False
         self.use_E_cond = False
+        self.include_corona = True
         # minimal seed params
         self.seed_parameters = {
             "z": 0.05,
@@ -177,3 +178,21 @@ def test_calculate_model_components_and_total(g):
     assert total.shape == nu.shape
     comp_sum = g.S_cor + g.S_dust + g.S_ff + g.S_sync
     assert np.allclose(total, comp_sum)
+
+
+@pytest.mark.parametrize("nu", [100e9, np.array([10e9, 100e9, 500e9])])
+def test_corona_off_keeps_diffuse_components(g, monkeypatch, nu):
+    g.calculate_model(nu)
+    diffuse = (g.S_dust, g.S_ff, g.S_sync)
+    assert np.any(g.S_cor > 0)
+
+    def unexpected_corona(*args, **kwargs):
+        pytest.fail("The corona evaluator ran in a no-corona model")
+
+    monkeypatch.setattr("smbh_corona.corona_sed.S_nu", unexpected_corona)
+    g.include_corona = False
+    no_corona = g.calculate_model(nu)
+    np.testing.assert_array_equal(g.S_cor, np.zeros(np.atleast_1d(nu).shape))
+    for actual, expected in zip((g.S_dust, g.S_ff, g.S_sync), diffuse):
+        np.testing.assert_array_equal(actual, expected)
+    np.testing.assert_array_equal(no_corona, sum(diffuse))
